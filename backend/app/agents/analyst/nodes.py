@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 STORYTELLER_OUTPUT_METHODS = {
-    "deepseek-v4-flash": "json_mode",  # json_schema and forced tool calls are rejected
+    "deepseek-v4.1-flash": "json_mode",  # json_schema and forced tool calls are rejected
 }
 STORYTELLER_MAX_ATTEMPTS = 3
 
