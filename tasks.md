@@ -229,7 +229,7 @@
 
 *Goal: Production-grade hosted infrastructure.*
 
-- [ ] **11.1** Containerise FastAPI app with Dockerfile.
+- [x] **11.1** Containerise FastAPI app with Dockerfile.
 
 - [ ] **11.2** Terraform / CDK stack — VPC, subnets, security groups.
 

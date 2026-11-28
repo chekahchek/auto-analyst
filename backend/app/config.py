@@ -21,7 +21,9 @@ class Settings(BaseModel):
     """Application configuration loaded from INI files.
 
     Reads ``values/{APP_ENV}.ini`` followed by ``values/secret.ini``.
-    The only environment variable consulted is ``APP_ENV`` (defaults to ``dev``).
+    ``APP_ENV`` selects the environment file (defaults to ``dev``).
+    An environment variable named like a setting in upper case (e.g. ``DB_URL``)
+    overrides the INI files, so containers can inject their own values.
 
     To add config, add a field in lower case and add the corresponding key in INI files in upper case.
     """
@@ -70,7 +72,7 @@ class Settings(BaseModel):
                 continue
 
             ini_key = name.upper()
-            raw = merged.get(ini_key)
+            raw = os.environ.get(ini_key, merged.get(ini_key))
 
             if raw is None:
                 if info.is_required():

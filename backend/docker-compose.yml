@@ -15,18 +15,38 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: auto-analyst-backend
+    environment:
+      APP_ENV: dev
+      DB_URL: postgresql+asyncpg://postgres:postgres@db:5432/auto_analyst
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./values:/app/backend/values:ro
+      - ./data:/app/backend/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   migrator:
     build:
       context: ..
       dockerfile: backend/Dockerfile
-    command: ["sh", "-c", "cd backend && alembic upgrade head"]
+    image: auto-analyst-backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      APP_ENV: dev
+      DB_URL: postgresql+asyncpg://postgres:postgres@db:5432/auto_analyst
+    volumes:
+      - ./values:/app/backend/values:ro
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      APP_ENV: dev
-    volumes:
-      - ..:/app
     profiles: ["migrate"]
 
 volumes:
