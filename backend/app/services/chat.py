@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.graph.state import CompiledStateGraph
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -144,6 +144,9 @@ async def _persist_chat_turn(
                 .values(dashboard_path=str(dashboard_path))
             )
 
+    await db.exec(
+        update(Session).where(Session.id == session_id).values(updated_at=func.now())
+    )
     await db.commit()
 
 

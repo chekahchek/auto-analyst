@@ -27,14 +27,38 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    lifespan=lifespan,
+    title="Auto Analyst API",
+    version="0.1.0",
+    description=(
+        "Upload CSV datasets, run data analysis, and manage analysis sessions. "
+        "In development, protected endpoints resolve the current user from "
+        "the `X-User-Email` request header; production authentication is not "
+        "configured."
+    ),
+    openapi_tags=[
+        {"name": "datasets", "description": "Upload and list CSV datasets."},
+        {
+            "name": "sessions",
+            "description": "List sessions, retrieve history, and chat with the analyst.",
+        },
+        {"name": "health", "description": "Service health checks."},
+    ],
+)
 
 app.include_router(datasets.router)
 app.include_router(sessions.router)
 
 
-@app.get("/health")
-async def health():
+@app.get(
+    "/health",
+    tags=["health"],
+    summary="Health check",
+    description="Return a basic status response when the API process is running.",
+)
+async def health() -> dict[str, str]:
+    """Return a minimal liveness status."""
     return {"status": "ok"}
 
 

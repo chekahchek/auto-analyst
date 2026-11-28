@@ -17,6 +17,10 @@ class SessionNotFoundError(Exception):
     """Raised when a session does not exist or is not owned by the user."""
 
 
+class DashboardNotFoundError(Exception):
+    """Raised when a session has no stored dashboard to deliver."""
+
+
 class AnalysisFailedError(Exception):
     """Raised when a chat turn fails after the session ownership check."""
 

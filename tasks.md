@@ -146,11 +146,11 @@
 
 - [x] **6.8** Implement dashboard delivery materialization
   
-- [ ] 6.9 Read the persisted reference-based dashboard and its session-scoped figure files, replace chart references with inline Plotly data for API responses, and never persist a second inline dashboard copy.
+- [x] 6.9 Read the persisted reference-based dashboard and its session-scoped figure files, replace chart references with inline Plotly data for API responses, and never persist a second inline dashboard copy.
 
-- [ ] **6.10** `GET /sessions` to retrieve the the list of user session, sorted by Session last updated at.
-- [ ] **6.11**  `GET /sessions/{id}/dashboard`
-  Retrieve lastest dashboard HTML and remove `dashboard_html` from `GET /sessions/{id}`. The new endpoint returns the latest materialized dashboard, or 404 if none. 
+- [x] **6.10** `GET /sessions` to list the user's sessions, sorted by most recent activity.
+- [x] **6.11** `GET /sessions/{id}/dashboard`
+  Retrieve the latest materialized dashboard on demand. `GET /sessions/{id}` returns dashboard availability without the HTML; this endpoint returns the dashboard HTML, or 404 if none is available.
 ---
 
 ## Phase 7: Observability & Cost Controls

@@ -18,7 +18,7 @@ A self-improving agentic system for data analysis. The user uploads a CSV, an ag
 | `/datasets` | `GET` | List user's datasets with profile metadata. |
 | `/datasets/{id}/sessions` | `POST` | Create a new session for an owned dataset. |
 | `/sessions` | `GET` | List the user's sessions for the conversation sidebar, most recent activity first |
-| `/sessions/{id}` | `GET` | Get session metadata, full message history (ordered by `sequence`). Dashboard HTML is retrieved from a different endpoint
+| `/sessions/{id}` | `GET` | Get session metadata and full message history (ordered by `sequence`), plus a `has_dashboard` flag. Dashboard HTML is retrieved on demand from a different endpoint. |
 | `/sessions/{id}/dashboard` | `GET` | Get the latest dashboard HTML with Plotly figures materialized inline. `404` if none. |
 | `/sessions/{id}/chat` | `POST` | Send a message (first or follow-up). Hydrates state, invokes analysis graph, returns response and dashboard if generated. |
 

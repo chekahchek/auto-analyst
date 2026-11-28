@@ -80,6 +80,7 @@ async def test_run_chat_turn_uses_database_history_and_persists_direct_answer(
         _result(rows=[previous_user, previous_assistant]),
         _result(first=latest_artifact),
         _result(first=previous_assistant),
+        _result(),
     )
 
     result = await run_chat_turn(
@@ -121,6 +122,7 @@ async def test_run_chat_turn_uses_database_history_and_persists_direct_answer(
         (MessageRole.USER, 3, "Current question"),
         (MessageRole.ASSISTANT, 4, "Current answer"),
     ]
+    assert "updated_at" in str(db.exec.await_args_list[-1].args[0].compile())
     db.rollback.assert_awaited_once()
     db.commit.assert_awaited_once()
 
@@ -150,6 +152,7 @@ async def test_run_chat_turn_defaults_unset_data_type_to_unknown(tmp_path: Path)
         _result(rows=[]),
         _result(first=None),
         _result(first=None),
+        _result(),
     )
 
     await run_chat_turn(
@@ -226,6 +229,7 @@ async def test_run_chat_turn_persists_analysis_artifact_and_materializes_dashboa
         _result(rows=[]),
         _result(first=None),
         _result(first=None),
+        _result(),
     )
 
     result = await run_chat_turn(
@@ -315,6 +319,7 @@ async def test_run_chat_turn_updates_existing_dashboard_without_new_artifact(
         _result(first=latest_artifact),
         _result(first=None),
         _result(),
+        _result(),
     )
 
     result = await run_chat_turn(
@@ -334,7 +339,7 @@ async def test_run_chat_turn_updates_existing_dashboard_without_new_artifact(
         == "<html><body>updated</body></html>"
     )
     assert not any(isinstance(call.args[0], Artifact) for call in db.add.call_args_list)
-    update_params = db.exec.await_args_list[-1].args[0].compile().params
+    update_params = db.exec.await_args_list[-2].args[0].compile().params
     assert update_params["dashboard_path"] == str(dashboard_path)
     assert latest_artifact.id in update_params.values()
     db.commit.assert_awaited_once()

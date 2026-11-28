@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -7,7 +8,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.database import AsyncSessionLocal
 from app.models import Artifact, Dataset, Message, MessageRole, Session, User
 from app.services.exceptions import SessionNotFoundError
-from app.services.sessions import get_session_detail
+from app.services.sessions import (
+    get_session_dashboard,
+    get_session_detail,
+    list_user_sessions,
+)
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("apply_migrations")]
@@ -69,7 +74,14 @@ async def test_get_session_detail_reads_latest_iteration_for_owner_only(
         )
 
         assert detail.session.id == session.id
-        assert detail.dashboard_html == "<html>latest</html>"
+        assert detail.has_dashboard is True
+        dashboard_html = await get_session_dashboard(
+            db,
+            session_id=session.id,
+            user_id=owner.id,
+            storage_root=tmp_path,
+        )
+        assert dashboard_html == "<html>latest</html>"
         with pytest.raises(SessionNotFoundError):
             await get_session_detail(
                 db,
@@ -124,3 +136,37 @@ async def test_get_session_detail_returns_messages_in_sequence_order(
             (MessageRole.USER, "Generate insights"),
             (MessageRole.ASSISTANT, "Here is what I found."),
         ]
+
+
+async def test_list_user_sessions_filters_owner_and_sorts_by_recent_activity():
+    async with AsyncSessionLocal() as db:
+        owner, older_session = await _create_owned_session(db)
+        older_session.updated_at = datetime(2026, 10, 1, 9, 0)
+        newer_session = Session(
+            dataset_id=older_session.dataset_id,
+            created_at=datetime(2026, 10, 2, 9, 0),
+            updated_at=datetime(2026, 10, 2, 9, 0),
+        )
+
+        other_owner = User(email=f"other-{uuid4()}@example.com")
+        db.add(other_owner)
+        await db.flush()
+        other_dataset = Dataset(
+            user_id=other_owner.id,
+            original_filename="private.csv",
+            storage_path="/tmp/private.csv",
+        )
+        db.add_all([newer_session, other_dataset])
+        await db.flush()
+        db.add(Session(dataset_id=other_dataset.id))
+        await db.flush()
+
+        sessions = await list_user_sessions(db, user_id=owner.id)
+
+        assert [session.id for session, _dataset in sessions] == [
+            newer_session.id,
+            older_session.id,
+        ]
+        assert {dataset.original_filename for _session, dataset in sessions} == {
+            "data.csv"
+        }

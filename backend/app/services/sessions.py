@@ -11,14 +11,14 @@ from app.models.dataset import Dataset
 from app.models.message import Message
 from app.models.session import Session
 from app.services.dashboard import load_dashboard_for_delivery
-from app.services.exceptions import SessionNotFoundError
+from app.services.exceptions import DashboardNotFoundError, SessionNotFoundError
 
 
 @dataclass
 class SessionDetail:
     session: Session
     messages: Sequence[Message]
-    dashboard_html: str | None
+    has_dashboard: bool
 
 
 async def load_messages(
@@ -29,6 +29,21 @@ async def load_messages(
         select(Message)
         .where(Message.session_id == session_id)
         .order_by(Message.sequence)
+    )
+    result = await db.exec(statement)
+    return result.all()
+
+
+async def list_user_sessions(
+    db: AsyncSession,
+    *,
+    user_id: UUID,
+) -> Sequence[tuple[Session, Dataset]]:
+    statement = (
+        select(Session, Dataset)
+        .join(Dataset, Dataset.id == Session.dataset_id)
+        .where(Dataset.user_id == user_id)
+        .order_by(Session.updated_at.desc(), Session.created_at.desc())
     )
     result = await db.exec(statement)
     return result.all()
@@ -48,13 +63,12 @@ async def load_latest_artifact(
     return result.first()
 
 
-async def get_session_detail(
+async def _get_owned_session(
     db: AsyncSession,
     *,
     session_id: UUID,
     user_id: UUID,
-    storage_root: Path,
-) -> SessionDetail:
+) -> Session:
     statement = (
         select(Session)
         .join(Dataset, Dataset.id == Session.dataset_id)
@@ -68,18 +82,57 @@ async def get_session_detail(
     if session is None:
         raise SessionNotFoundError()
 
+    return session
+
+
+def _resolve_dashboard_path(storage_root: Path, dashboard_path: str) -> Path:
+    path = Path(dashboard_path)
+    if path.is_absolute():
+        return path
+    return (storage_root.resolve().parent / path).resolve()
+
+
+async def get_session_detail(
+    db: AsyncSession,
+    *,
+    session_id: UUID,
+    user_id: UUID,
+    storage_root: Path,
+) -> SessionDetail:
+    session = await _get_owned_session(db, session_id=session_id, user_id=user_id)
     messages = await load_messages(db, session_id)
     artifact = await load_latest_artifact(db, session_id)
-    dashboard_html = None
-    if artifact is not None and artifact.dashboard_path:
-        figures_dir = storage_root / "sessions" / str(session_id) / "figures"
-        dashboard_html = await load_dashboard_for_delivery(
-            Path(artifact.dashboard_path),
-            figures_dir,
-        )
+    has_dashboard = bool(
+        artifact
+        and artifact.dashboard_path
+        and _resolve_dashboard_path(storage_root, artifact.dashboard_path).is_file()
+    )
 
     return SessionDetail(
         session=session,
         messages=messages,
-        dashboard_html=dashboard_html,
+        has_dashboard=has_dashboard,
     )
+
+
+async def get_session_dashboard(
+    db: AsyncSession,
+    *,
+    session_id: UUID,
+    user_id: UUID,
+    storage_root: Path,
+) -> str:
+    await _get_owned_session(db, session_id=session_id, user_id=user_id)
+    artifact = await load_latest_artifact(db, session_id)
+    if artifact is None or not artifact.dashboard_path:
+        raise DashboardNotFoundError()
+
+    dashboard_path = _resolve_dashboard_path(storage_root, artifact.dashboard_path)
+    if not dashboard_path.is_file():
+        raise DashboardNotFoundError()
+
+    figures_dir = storage_root / "sessions" / str(session_id) / "figures"
+    try:
+        return await load_dashboard_for_delivery(dashboard_path, figures_dir)
+    except FileNotFoundError as exc:
+        raise DashboardNotFoundError() from exc
