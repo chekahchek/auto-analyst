@@ -7,10 +7,20 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.models import Message, MessageRole, Session, User
-from app.routers.sessions import ChatRequest, chat, get_session
+from app.models import Dataset, Message, MessageRole, Session, User
+from app.routers.sessions import (
+    ChatRequest,
+    chat,
+    get_dashboard,
+    get_session,
+    list_sessions,
+)
 from app.services.chat import ChatTurnResult
-from app.services.exceptions import AnalysisFailedError, SessionNotFoundError
+from app.services.exceptions import (
+    AnalysisFailedError,
+    DashboardNotFoundError,
+    SessionNotFoundError,
+)
 from app.services.sessions import SessionDetail
 from app.services.storage import DatasetStorageService
 
@@ -24,6 +34,38 @@ def _request(graph):
             )
         )
     )
+
+
+@pytest.mark.asyncio
+async def test_list_sessions_returns_session_summaries():
+    user = User(email="owner@example.com")
+    dataset = Dataset(
+        user_id=user.id,
+        original_filename="sales.csv",
+        storage_path="datasets/sales.csv",
+        data_type=["time-series"],
+    )
+    session = Session(dataset_id=dataset.id)
+    db = Mock()
+    list_user_sessions_mock = AsyncMock(return_value=[(session, dataset)])
+
+    with patch(
+        "app.routers.sessions.list_user_sessions",
+        list_user_sessions_mock,
+    ):
+        response = await list_sessions(db=db, current_user=user)
+
+    assert response == [
+        {
+            "session_id": str(session.id),
+            "dataset_id": str(dataset.id),
+            "original_filename": "sales.csv",
+            "data_type": ["time-series"],
+            "created_at": session.created_at,
+            "updated_at": session.updated_at,
+        }
+    ]
+    list_user_sessions_mock.assert_awaited_once_with(db, user_id=user.id)
 
 
 @pytest.mark.asyncio
@@ -126,12 +168,10 @@ async def test_chat_rejects_blank_message(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "dashboard_html", ["<html><body>dashboard</body></html>", None]
-)
-async def test_get_session_returns_metadata_messages_and_dashboard(
+@pytest.mark.parametrize("has_dashboard", [True, False])
+async def test_get_session_returns_metadata_messages_and_dashboard_availability(
     tmp_path: Path,
-    dashboard_html: str | None,
+    has_dashboard: bool,
 ):
     user = User(email="owner@example.com")
     session = Session(
@@ -157,7 +197,7 @@ async def test_get_session_returns_metadata_messages_and_dashboard(
         return_value=SessionDetail(
             session=session,
             messages=[question, answer],
-            dashboard_html=dashboard_html,
+            has_dashboard=has_dashboard,
         )
     )
     db = Mock()
@@ -189,7 +229,7 @@ async def test_get_session_returns_metadata_messages_and_dashboard(
                 "created_at": datetime(2026, 10, 1, 9, 1),
             },
         ],
-        "dashboard_html": dashboard_html,
+        "has_dashboard": has_dashboard,
     }
     get_detail.assert_awaited_once_with(
         db,
@@ -215,3 +255,61 @@ async def test_get_session_returns_404_when_session_not_found(tmp_path: Path):
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "Session not found"
+
+
+@pytest.mark.asyncio
+async def test_get_dashboard_returns_materialized_html(tmp_path: Path):
+    session_id = uuid4()
+    dashboard_html = "<html><body>dashboard</body></html>"
+    get_dashboard_mock = AsyncMock(return_value=dashboard_html)
+    db = Mock()
+    current_user = User(email="owner@example.com")
+    storage_service = DatasetStorageService(tmp_path)
+
+    with patch(
+        "app.routers.sessions.get_session_dashboard",
+        get_dashboard_mock,
+    ):
+        response = await get_dashboard(
+            session_id=session_id,
+            db=db,
+            current_user=current_user,
+            storage_service=storage_service,
+        )
+
+    assert response == {"dashboard_html": dashboard_html}
+    get_dashboard_mock.assert_awaited_once_with(
+        db,
+        session_id=session_id,
+        user_id=current_user.id,
+        storage_root=tmp_path,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (SessionNotFoundError(), "Session not found"),
+        (DashboardNotFoundError(), "Dashboard not found for this session"),
+    ],
+)
+async def test_get_dashboard_returns_404_for_unavailable_resources(
+    tmp_path: Path,
+    error: Exception,
+    detail: str,
+):
+    with patch(
+        "app.routers.sessions.get_session_dashboard",
+        AsyncMock(side_effect=error),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_dashboard(
+                session_id=uuid4(),
+                db=Mock(),
+                current_user=User(email="owner@example.com"),
+                storage_service=DatasetStorageService(tmp_path),
+            )
+
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == detail
